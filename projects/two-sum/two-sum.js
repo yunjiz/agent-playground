@@ -45,4 +45,63 @@ function twoSum(nums, target) {
   return null;
 }
 
-module.exports = { twoSum };
+/**
+ * Returns every unique triplet [a, b, c] (sorted ascending within each
+ * triplet) whose elements sum to `target`. Triplets are deduplicated by
+ * value, so repeated numbers never produce duplicate results. Returns an
+ * empty array when no triplet adds up to `target`.
+ *
+ * Uses sorting plus two pointers; the input array is never mutated.
+ *
+ * Throws a TypeError/Error with a clear message for invalid input:
+ *  - `nums` is not an array
+ *  - `nums` has fewer than three elements
+ *  - an element of `nums` is not a finite number
+ *  - `target` is not a finite number
+ *
+ * @param {number[]} nums
+ * @param {number} target
+ * @returns {[number, number, number][]}
+ */
+function threeSum(nums, target) {
+  if (!Array.isArray(nums)) {
+    throw new TypeError('nums must be an array');
+  }
+  if (nums.length < 3) {
+    throw new Error('nums must contain at least three elements');
+  }
+  if (typeof target !== 'number' || !Number.isFinite(target)) {
+    throw new TypeError('target must be a finite number');
+  }
+  for (const n of nums) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) {
+      throw new TypeError('every element of nums must be a finite number');
+    }
+  }
+
+  const sorted = [...nums].sort((a, b) => a - b);
+  const result = [];
+  for (let i = 0; i <= sorted.length - 3; i++) {
+    if (i > 0 && sorted[i] === sorted[i - 1]) continue; // same value, same triplets
+    let lo = i + 1;
+    let hi = sorted.length - 1;
+    const need = target - sorted[i];
+    while (lo < hi) {
+      const sum = sorted[lo] + sorted[hi];
+      if (sum === need) {
+        result.push([sorted[i], sorted[lo], sorted[hi]]);
+        const left = sorted[lo];
+        const right = sorted[hi];
+        while (lo < hi && sorted[lo] === left) lo++; // skip duplicate values
+        while (lo < hi && sorted[hi] === right) hi--;
+      } else if (sum < need) {
+        lo++;
+      } else {
+        hi--;
+      }
+    }
+  }
+  return result;
+}
+
+module.exports = { twoSum, threeSum };
