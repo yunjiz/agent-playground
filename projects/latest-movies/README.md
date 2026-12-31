@@ -30,6 +30,27 @@ python latest_movies.py --input sample.json
 `sample.json` contains made-up example movies (dates around late December
 2026) so you can try the tool without a key or a network connection.
 
+## Reviews
+
+Each movie is followed by its top reviews from TMDB, indented underneath.
+To skip reviews (e.g. when you only need the release list):
+
+```sh
+python latest_movies.py --no-reviews
+```
+
+Offline input files can include reviews per movie, shown in the same way:
+
+```json
+{"results": [{"id": 1, "title": "Example", "release_date": "2026-12-30",
+              "reviews": [{"author": "Ann", "content": "Loved it.",
+                           "created_at": "2026-12-30T18:22:11.000Z"}]}]}
+```
+
+Movies loaded from `--input` never trigger network requests: only the
+embedded `reviews` lists are shown. If fetching reviews for one movie
+fails, a warning is printed and the remaining movies are still listed.
+
 ## Tests
 
 ```sh
