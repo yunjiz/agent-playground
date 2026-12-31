@@ -1,0 +1,11 @@
+{
+  "results": [
+    {"id": 1, "title": "Example: The Long Countdown", "release_date": "2026-12-30"},
+    {"id": 2, "title": "Example: Winter Reprise", "release_date": "2026-12-28"},
+    {"id": 3, "title": "Example: Same Day Twin", "release_date": "2026-12-28"},
+    {"id": 4, "title": "Example: Static Bloom", "release_date": "2026-12-01"},
+    {"id": 5, "title": "Example: November Echoes", "release_date": "2026-11-20"},
+    {"id": 6, "title": "Example: Unreleased Tomorrow", "release_date": "2027-01-15"},
+    {"id": 7, "title": "Example: Broken Record", "release_date": "not-a-date"}
+  ]
+}
