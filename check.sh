@@ -18,6 +18,10 @@ else
 fi
 [ ${#names[@]} -gt 0 ] || echo "No projects changed."
 
+# These tools succeed when they find no tests, for example because the build file names the wrong folder.
+none_ran() { echo "no tests ran: are they in tests/, and does the build file say so?"; return 1; }
+ran() { [ -n "$(find "$1" -name 'TEST-*.xml' 2>/dev/null | head -1)" ] || none_ran; }
+
 check() {
   [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "use only a-z, 0-9 and - in the name"; return 1; }
   [ -d "projects/$1" ] || { echo "removed"; return 0; }
@@ -27,7 +31,11 @@ check() {
     [ "${CHECK:-}" = original ] && { echo "new project, no earlier tests"; return 0; }
     echo "there are no tests in projects/$1/tests"; return 1
   fi
-  [ -e package.json ] || [ -e requirements.txt ] || { echo "needs a package.json or requirements.txt"; return 1; }
+  local found=0
+  for file in package.json requirements.txt go.mod Cargo.toml pom.xml build.gradle build.gradle.kts CMakeLists.txt; do
+    [ -e "$file" ] && found=1
+  done
+  [ $found = 1 ] || { echo "needs one of the project files that AGENTS.md lists"; return 1; }
   if [ -e requirements.txt ]; then
     if [ $setup = 1 ]; then
       python3 -m venv .venv && .venv/bin/pip install -q pytest -r requirements.txt || return 1
@@ -37,6 +45,27 @@ check() {
   if [ -e package.json ]; then
     if [ $setup = 1 ]; then npm ci || return 1; fi
     if [ $test = 1 ]; then npm test || return 1; fi
+  fi
+  if [ -e go.mod ]; then
+    if [ $setup = 1 ]; then go mod download || return 1; fi
+    if [ $test = 1 ]; then go vet ./... && go test ./... | tee /tmp/ran || return 1; grep -q "^ok.*/tests" /tmp/ran || none_ran || return 1; fi
+  fi
+  if [ -e Cargo.toml ]; then
+    [ -e Cargo.lock ] || { echo "commit Cargo.lock too"; return 1; }
+    if [ $setup = 1 ]; then cargo fetch --locked || return 1; fi
+    if [ $test = 1 ]; then cargo test --locked | tee /tmp/ran || return 1; grep -q "^running [1-9]" /tmp/ran || none_ran || return 1; fi
+  fi
+  if [ -e pom.xml ]; then
+    if [ $setup = 1 ]; then mvn -B -q test-compile || return 1; fi
+    if [ $test = 1 ]; then mvn -B -q test && ran target/surefire-reports || return 1; fi
+  fi
+  if [ -e build.gradle ] || [ -e build.gradle.kts ]; then
+    if [ $setup = 1 ]; then gradle --console=plain -q testClasses || return 1; fi
+    if [ $test = 1 ]; then gradle --console=plain test && ran build/test-results/test || return 1; fi
+  fi
+  if [ -e CMakeLists.txt ]; then
+    if [ $setup = 1 ]; then cmake -S . -B build && cmake --build build -j 4 || return 1; fi
+    if [ $test = 1 ]; then cmake --build build -j 4 && ctest --test-dir build --output-on-failure --no-tests=error || return 1; fi
   fi
 }
 
