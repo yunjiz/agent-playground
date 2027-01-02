@@ -45,13 +45,35 @@ def recent_movies(movies, today=None, days=DEFAULT_DAYS):
     return [movie for _, movie in dated]
 
 
+def format_movie(movie):
+    """Format a single movie as a 'YYYY-MM-DD  Title' line."""
+    return "{}  {}".format(movie.get("release_date", "????-??-??"),
+                           movie.get("title") or "Unknown title")
+
+
 def format_movies(movies):
     """Format movies as 'YYYY-MM-DD  Title' lines, newest first."""
-    return [
-        "{}  {}".format(m.get("release_date", "????-??-??"),
-                        m.get("title") or "Unknown title")
-        for m in movies
-    ]
+    return [format_movie(m) for m in movies]
+
+
+def format_reviews(reviews):
+    """Format reviews as 'Author (YYYY-MM-DD): content' lines.
+
+    Reviews without content are skipped. When the created_at timestamp is
+    missing or invalid, the parenthesised date is left out.
+    """
+    lines = []
+    for review in reviews:
+        content = review.get("content")
+        if not content:
+            continue
+        author = review.get("author") or "Anonymous"
+        day = parse_date(str(review.get("created_at", ""))[:10])
+        if day is None:
+            lines.append("{}: {}".format(author, content))
+        else:
+            lines.append("{} ({}): {}".format(author, day.isoformat(), content))
+    return lines
 
 
 def load_movies(path):
@@ -106,20 +128,62 @@ def fetch_movies(api_key, get=None):
     return movies
 
 
+def fetch_reviews(movie_id, api_key, get=None):
+    """Fetch the top reviews for one movie from TMDB.
+
+    `get` is an optional callable used to perform HTTP requests.
+    """
+    if movie_id is None:
+        raise ValueError("a movie id is required to fetch reviews")
+    if not api_key:
+        raise ValueError("a TMDB API key is required")
+    get = get or requests.get
+    response = get(f"{API_BASE}/movie/{movie_id}/reviews",
+                   params={"api_key": api_key})
+    if response.status_code != 200:
+        raise ValueError(
+            f"TMDB request for movie {movie_id} reviews failed with HTTP {response.status_code}")
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise ValueError(f"TMDB returned invalid JSON: {exc}") from exc
+    return payload.get("results", [])
+
+
+def movie_reviews(movie, api_key=None, get=None):
+    """Return review records for a movie.
+
+    Uses an embedded 'reviews' list when present. Otherwise, when the
+    movie has an id and an api_key is available, fetches them from TMDB
+    (raising ValueError when the fetch fails). Returns an empty list
+    when there is no way to get reviews.
+    """
+    embedded = movie.get("reviews")
+    if isinstance(embedded, list):
+        return embedded
+    movie_id = movie.get("id")
+    if movie_id is None or not api_key:
+        return []
+    return fetch_reviews(movie_id, api_key, get=get)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="List movies released in the last N days (default 30).")
+        description="List movies released in the last N days (default 30), with reviews.")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS,
                         help="look-back window in days (default: %(default)s)")
     parser.add_argument("--input", metavar="FILE",
                         help="read movies from a JSON file instead of TMDB")
     parser.add_argument("--api-key", metavar="KEY",
                         help="TMDB API key (default: $TMDB_API_KEY)")
+    parser.add_argument("--no-reviews", action="store_true",
+                        help="do not fetch or show movie reviews")
     args = parser.parse_args(argv)
 
     if args.days <= 0:
         parser.error("--days must be a positive integer")
 
+    api_key = ""
     if args.input:
         try:
             movies = load_movies(args.input)
@@ -140,8 +204,17 @@ def main(argv=None):
     if not recent:
         print(f"No movies released in the last {args.days} days.")
         return 0
-    for line in format_movies(recent):
-        print(line)
+    for movie in recent:
+        print(format_movie(movie))
+        if args.no_reviews:
+            continue
+        try:
+            reviews = movie_reviews(movie, api_key)
+        except ValueError as exc:
+            print(f"warning: {exc}", file=sys.stderr)
+            continue
+        for line in format_reviews(reviews):
+            print("  " + line)
     return 0
 
 
